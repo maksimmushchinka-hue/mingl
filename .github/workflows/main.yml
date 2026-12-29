@@ -1,0 +1,47 @@
+name: Build plugin
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Unpack zip if present
+        id: src
+        shell: bash
+        run: |
+          shopt -s nullglob
+          zips=(*.zip)
+          if [ ${#zips[@]} -gt 1 ]; then
+            echo "::error::В корне несколько zip, оставь только один: ${zips[*]}"
+            exit 1
+          fi
+          if [ ${#zips[@]} -eq 1 ]; then
+            unzip -q "${zips[0]}" -d "$RUNNER_TEMP/src"
+            pom=$(find "$RUNNER_TEMP/src" -name pom.xml -not -path '*/__MACOSX/*' | head -n 1)
+          else
+            pom="$GITHUB_WORKSPACE/pom.xml"
+          fi
+          if [ ! -f "$pom" ]; then
+            echo "::error::pom.xml не найден"
+            exit 1
+          fi
+          echo "dir=$(dirname "$pom")" >> "$GITHUB_OUTPUT"
+
+      - name: Build jar
+        run: mvn -B -f "${{ steps.src.outputs.dir }}/pom.xml" clean package
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: MingleCarousel
+          path: ${{ steps.src.outputs.dir }}/target/MingleCarousel-*.jar
+          if-no-files-found: error
